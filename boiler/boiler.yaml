@@ -5,6 +5,8 @@ esphome:
     then:
       - script.execute: apply_pid_tuning
       - script.execute: apply_t_set_range
+  includes:
+    - sensor_hold.h
 
 esp32:
   board: esp32dev
@@ -274,6 +276,18 @@ number:
     on_value:
       then:
         - script.execute: apply_t_set_range
+  - platform: template
+    id: temp_hold_time
+    name: "Время удержания датчика вне диапазона"
+    unit_of_measurement: "с"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 3600
+    step: 1
+    initial_value: 5
+    optimistic: true
+    restore_value: true
 
 script:
   - id: apply_pid_tuning
@@ -379,6 +393,29 @@ binary_sensor:
       name: "Water overtemperature"
       entity_category: diagnostic
 
+globals:
+  - id: floor_temp_ok_at
+    type: uint32_t
+    initial_value: "0"
+  - id: bedroom_1_temp_ok_at
+    type: uint32_t
+    initial_value: "0"
+  - id: boiler_room_temp_ok_at
+    type: uint32_t
+    initial_value: "0"
+  - id: living_room_temp_ok_at
+    type: uint32_t
+    initial_value: "0"
+  - id: debroom_2_3_temp_ok_at
+    type: uint32_t
+    initial_value: "0"
+  - id: debroom_2_2_temp_ok_at
+    type: uint32_t
+    initial_value: "0"
+  - id: debroom_2_1_temp_ok_at
+    type: uint32_t
+    initial_value: "0"
+
 sensor:
   - platform: dallas_temp
     id: floor_temp
@@ -388,8 +425,8 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
-          return x;
+          return valid_or_hold(x, id(temp_min_valid).state, id(temp_max_valid).state, id(floor_temp).state,
+                               id(floor_temp_ok_at), id(temp_hold_time).state * 1000);
   - platform: dallas_temp
     id: bedroom_1_temp
     one_wire_id: ow_bus
@@ -398,8 +435,8 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
-          return x;
+          return valid_or_hold(x, id(temp_min_valid).state, id(temp_max_valid).state, id(bedroom_1_temp).state,
+                               id(bedroom_1_temp_ok_at), id(temp_hold_time).state * 1000);
   - platform: dallas_temp
     id: boiler_room_temp
     one_wire_id: ow_bus
@@ -408,8 +445,8 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
-          return x;
+          return valid_or_hold(x, id(temp_min_valid).state, id(temp_max_valid).state, id(boiler_room_temp).state,
+                               id(boiler_room_temp_ok_at), id(temp_hold_time).state * 1000);
   - platform: dallas_temp
     id: living_room_temp
     one_wire_id: ow_bus
@@ -418,8 +455,8 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
-          return x;
+          return valid_or_hold(x, id(temp_min_valid).state, id(temp_max_valid).state, id(living_room_temp).state,
+                               id(living_room_temp_ok_at), id(temp_hold_time).state * 1000);
   - platform: dallas_temp
     id: debroom_2_3_temp
     one_wire_id: ow_bus
@@ -428,8 +465,8 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
-          return x;
+          return valid_or_hold(x, id(temp_min_valid).state, id(temp_max_valid).state, id(debroom_2_3_temp).state,
+                               id(debroom_2_3_temp_ok_at), id(temp_hold_time).state * 1000);
     on_value:
       then:
         - component.update: control_temp
@@ -441,8 +478,8 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
-          return x;
+          return valid_or_hold(x, id(temp_min_valid).state, id(temp_max_valid).state, id(debroom_2_2_temp).state,
+                               id(debroom_2_2_temp_ok_at), id(temp_hold_time).state * 1000);
     on_value:
       then:
         - component.update: control_temp
@@ -454,8 +491,8 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
-          return x;
+          return valid_or_hold(x, id(temp_min_valid).state, id(temp_max_valid).state, id(debroom_2_1_temp).state,
+                               id(debroom_2_1_temp_ok_at), id(temp_hold_time).state * 1000);
     on_value:
       then:
         - component.update: control_temp
