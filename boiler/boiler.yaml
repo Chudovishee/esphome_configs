@@ -1,5 +1,10 @@
 esphome:
   name: boiler
+  on_boot:
+    priority: -100
+    then:
+      - script.execute: apply_pid_tuning
+      - script.execute: apply_t_set_range
 
 esp32:
   board: esp32dev
@@ -20,10 +25,6 @@ ota:
 
 logger:
   level: INFO
-  logs:
-    sensor: WARN
-    dallas.temp: WARN
-    opentherm: WARN
 
 i2c:
   sda: GPIO17
@@ -50,21 +51,32 @@ climate:
     default_target_temperature: 20
     sensor: control_temp
     control_parameters:
-      kp: 0.4
-      ki: 0.004
+      derivative_averaging_samples: 60
+      min_integral: -0.1
+      max_integral: 0.5
+      kd: 100.0
+      kp: 0.81487
+      ki: 0.00054
+    deadband_parameters:
+      threshold_high: 0.3°C
+      threshold_low: -0.3°C
+      kp_multiplier: 0
+      ki_multiplier: 0.05
+      kd_multiplier: 0.01
+      deadband_output_averaging_samples: 15
 
-button:
-  - platform: template
-    name: "Автонастройка отопления"
-    on_press:
-      - climate.pid.autotune: central_heating
+# button:
+#   - platform: template
+#     name: "Автонастройка отопления"
+#     on_press:
+#       - climate.pid.autotune: central_heating
 
 output:
   - platform: opentherm
     t_set:
       id: t_set
-      min_value: 20
-      max_value: 75
+      min_value: 40
+      max_value: 80
       zero_means_zero: true
 
 switch:
@@ -94,6 +106,201 @@ number:
       name: "Max relative modulation level"
       initial_value: 100
       restore_value: true
+  - platform: template
+    id: temp_min_valid
+    name: "Мин. допустимая температура датчика"
+    unit_of_measurement: "°C"
+    entity_category: config
+    mode: box
+    min_value: -55
+    max_value: 0
+    step: 0.5
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: temp_max_valid
+    name: "Макс. допустимая температура датчика"
+    unit_of_measurement: "°C"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 125
+    step: 0.5
+    initial_value: 75
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: pid_kp
+    name: "PID: kp"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 10
+    step: 0.00001
+    initial_value: 0.81487
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: pid_ki
+    name: "PID: ki"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 0.1
+    step: 0.00001
+    initial_value: 0.00054
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: pid_kd
+    name: "PID: kd"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 1000
+    step: 0.00001
+    initial_value: 100.0
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: pid_kp_multiplier
+    name: "PID: множитель kp в deadband"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 1
+    step: 0.01
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: pid_ki_multiplier
+    name: "PID: множитель ki в deadband"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 1
+    step: 0.01
+    initial_value: 0.05
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: pid_kd_multiplier
+    name: "PID: множитель kd в deadband"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 1
+    step: 0.01
+    initial_value: 0.01
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: pid_threshold_high
+    name: "PID: верхняя граница deadband"
+    unit_of_measurement: "°C"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 5
+    step: 0.05
+    initial_value: 0.3
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: pid_threshold_low
+    name: "PID: нижняя граница deadband"
+    unit_of_measurement: "°C"
+    entity_category: config
+    mode: box
+    min_value: -5
+    max_value: 0
+    step: 0.05
+    initial_value: -0.3
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: t_set_min
+    name: "Мин. уставка температуры котла"
+    unit_of_measurement: "°C"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 100
+    step: 0.5
+    initial_value: 45
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_t_set_range
+  - platform: template
+    id: t_set_max
+    name: "Макс. уставка температуры котла"
+    unit_of_measurement: "°C"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 100
+    step: 0.5
+    initial_value: 80
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_t_set_range
+
+script:
+  - id: apply_pid_tuning
+    then:
+      - climate.pid.set_control_parameters:
+          id: central_heating
+          kp: !lambda "return id(pid_kp).state;"
+          ki: !lambda "return id(pid_ki).state;"
+          kd: !lambda "return id(pid_kd).state;"
+      - climate.pid.set_deadband_control_parameters_multipliers:
+          id: central_heating
+          kp_multiplier: !lambda "return id(pid_kp_multiplier).state;"
+          ki_multiplier: !lambda "return id(pid_ki_multiplier).state;"
+          kd_multiplier: !lambda "return id(pid_kd_multiplier).state;"
+      - climate.pid.set_deadband_threshold_parameters:
+          id: central_heating
+          threshold_high: !lambda "return id(pid_threshold_high).state;"
+          threshold_low: !lambda "return id(pid_threshold_low).state;"
+  - id: apply_t_set_range
+    then:
+      - lambda: |-
+          float lo = id(t_set_min).state;
+          float hi = id(t_set_max).state;
+          if (lo < hi) {
+            id(t_set).set_min_value(lo);
+            id(t_set).set_max_value(hi);
+          }
 
 binary_sensor:
   - platform: opentherm
@@ -181,7 +388,7 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < 0 || x > 75) return {};
+          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
           return x;
   - platform: dallas_temp
     id: bedroom_1_temp
@@ -191,7 +398,7 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < 0 || x > 75) return {};
+          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
           return x;
   - platform: dallas_temp
     id: boiler_room_temp
@@ -201,7 +408,7 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < 0 || x > 75) return {};
+          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
           return x;
   - platform: dallas_temp
     id: living_room_temp
@@ -211,7 +418,7 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < 0 || x > 75) return {};
+          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
           return x;
   - platform: dallas_temp
     id: debroom_2_3_temp
@@ -221,7 +428,7 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < 0 || x > 75) return NAN;
+          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
           return x;
     on_value:
       then:
@@ -234,7 +441,7 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < 0 || x > 75) return NAN;
+          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
           return x;
     on_value:
       then:
@@ -247,7 +454,7 @@ sensor:
     update_interval: never
     filters:
       - lambda: |-
-          if (x < 0 || x > 75) return NAN;
+          if (x < id(temp_min_valid).state || x > id(temp_max_valid).state) return NAN;
           return x;
     on_value:
       then:
@@ -283,34 +490,10 @@ sensor:
     # Текущие показания
     rel_mod_level:
       name: "Relative modulation level"
-    ch_pressure:
-      name: "Water pressure in CH circuit"
-    dhw_flow_rate:
-      name: "Water flow rate in DHW circuit"
     t_boiler:
       name: "Boiler water temperature"
     t_dhw:
       name: "DHW temperature"
-    t_outside:
-      name: "Outside temperature"
-    t_ret:
-      name: "Return water temperature"
-    t_storage:
-      name: "Solar storage temperature"
-    t_collector:
-      name: "Solar collector temperature"
-    t_flow_ch2:
-      name: "Flow water temperature CH2 circuit"
-    t_dhw2:
-      name: "Domestic hot water temperature 2"
-    t_exhaust:
-      name: "Boiler exhaust temperature"
-    fan_speed:
-      name: "Boiler fan speed"
-    fan_speed_setpoint:
-      name: "Boiler fan speed setpoint"
-    flame_current:
-      name: "Boiler flame current"
 
     # Счётчики и наработка
     burner_starts:
@@ -383,6 +566,49 @@ sensor:
     otc_hc_ratio_lb:
       name: "OTC heat curve ratio lower bound"
       entity_category: diagnostic
+
+  # pid debbuger
+  - platform: pid
+    name: "PID: ошибка"
+    climate_id: central_heating
+    type: ERROR
+    unit_of_measurement: "°C"
+    accuracy_decimals: 3
+    filters:
+      - multiply: 0.01
+
+  - platform: pid
+    name: "PID: P"
+    climate_id: central_heating
+    type: PROPORTIONAL
+    unit_of_measurement: ""
+    accuracy_decimals: 4
+    filters:
+      - multiply: 0.01
+
+  - platform: pid
+    name: "PID: I"
+    climate_id: central_heating
+    type: INTEGRAL
+    unit_of_measurement: ""
+    accuracy_decimals: 4
+    filters:
+      - multiply: 0.01
+
+  - platform: pid
+    name: "PID: D"
+    climate_id: central_heating
+    type: DERIVATIVE
+    unit_of_measurement: ""
+    accuracy_decimals: 4
+    filters:
+      - multiply: 0.01
+
+  - platform: pid
+    name: "PID: выход"
+    climate_id: central_heating
+    type: RESULT
+    accuracy_decimals: 4
 
 interval:
   - interval: 10s
