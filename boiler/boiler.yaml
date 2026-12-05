@@ -53,8 +53,8 @@ climate:
     default_target_temperature: 20
     sensor: control_temp
     control_parameters:
-      derivative_averaging_samples: 60
-      min_integral: -0.1
+      derivative_averaging_samples: 40
+      min_integral: -0.05
       max_integral: 0.5
       kd: 100.0
       kp: 0.81487
@@ -289,6 +289,41 @@ number:
     optimistic: true
     restore_value: true
 
+select:
+  - platform: template
+    id: control_temp_source
+    name: "Датчик управляющей температуры"
+    entity_category: config
+    options:
+      - "Пол"
+      - "Котельная"
+      - "Столовая"
+      - "Спальня 1"
+      - "2 этаж"
+      - "Спальня 2.1"
+      - "Спальня 2.2"
+      - "Спальня 2.3"
+    initial_option: "Спальня 2.1"
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: control_temp_fallback
+    name: "Резервный датчик управляющей температуры"
+    entity_category: config
+    options:
+      - "Нет"
+      - "Пол"
+      - "Котельная"
+      - "Столовая"
+      - "Спальня 1"
+      - "2 этаж"
+      - "Спальня 2.1"
+      - "Спальня 2.2"
+      - "Спальня 2.3"
+    initial_option: "Нет"
+    optimistic: true
+    restore_value: true
+
 script:
   - id: apply_pid_tuning
     then:
@@ -483,20 +518,54 @@ sensor:
                                 id(debroom_2_1_temp_ok_at), id(temp_hold_time).state * 1000);
 
   - platform: template
+    id: floor_2_temp
+    name: "2 этаж"
+    device_class: temperature
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    lambda: |-
+      float sum = 0;
+      int count = 0;
+      for (float v : {id(debroom_2_1_temp).state, id(debroom_2_2_temp).state, id(debroom_2_3_temp).state}) {
+        if (!std::isnan(v)) {
+          sum += v;
+          count++;
+        }
+      }
+      return count > 0 ? sum / count : NAN;
+
+  - platform: template
     id: control_temp
     name: "Управляющая температура"
     device_class: temperature
     unit_of_measurement: "°C"
     accuracy_decimals: 1
     lambda: |-
-      if (!isnan(id(debroom_2_1_temp).state)) {
-        return id(debroom_2_1_temp).state;
+      auto find = [](const esphome::StringRef &name) -> esphome::sensor::Sensor * {
+        const std::pair<const char *, esphome::sensor::Sensor *> sources[] = {
+            {"Пол", id(floor_temp)},
+            {"Котельная", id(boiler_room_temp)},
+            {"Столовая", id(living_room_temp)},
+            {"2 этаж", id(floor_2_temp)},
+            {"Спальня 1", id(bedroom_1_temp)},
+            {"Спальня 2.1", id(debroom_2_1_temp)},
+            {"Спальня 2.2", id(debroom_2_2_temp)},
+            {"Спальня 2.3", id(debroom_2_3_temp)},
+        };
+        for (auto &s : sources) {
+          if (name == s.first) {
+            return s.second;
+          }
+        }
+        return nullptr;
+      };
+      auto *primary = find(id(control_temp_source).current_option());
+      if (primary != nullptr && !std::isnan(primary->state)) {
+        return primary->state;
       }
-      if (!isnan(id(debroom_2_2_temp).state)) {
-        return id(debroom_2_2_temp).state;
-      }
-      if (!isnan(id(debroom_2_3_temp).state)) {
-        return id(debroom_2_3_temp).state;
+      auto *fallback = find(id(control_temp_fallback).current_option());
+      if (fallback != nullptr && !std::isnan(fallback->state)) {
+        return fallback->state;
       }
       return NAN;
   - platform: template
@@ -662,4 +731,5 @@ interval:
       - delay: 1s
       - component.update: debroom_2_1_temp
       - delay: 1s
+      - component.update: floor_2_temp
       - component.update: control_temp
