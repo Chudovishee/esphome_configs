@@ -54,8 +54,6 @@ climate:
     sensor: control_temp
     control_parameters:
       derivative_averaging_samples: 40
-      min_integral: -0.05
-      max_integral: 0.5
       kd: 100.0
       kp: 0.81487
       ki: 0.00054
@@ -175,6 +173,34 @@ number:
       then:
         - script.execute: apply_pid_tuning
   - platform: template
+    id: pid_min_integral
+    name: "PID: мин. интегральная составляющая"
+    entity_category: config
+    mode: box
+    min_value: -1
+    max_value: 0
+    step: 0.01
+    initial_value: -0.05
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
+    id: pid_max_integral
+    name: "PID: макс. интегральная составляющая"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 1
+    step: 0.01
+    initial_value: 0.5
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - script.execute: apply_pid_tuning
+  - platform: template
     id: pid_kp_multiplier
     name: "PID: множитель kp в deadband"
     entity_category: config
@@ -288,6 +314,21 @@ number:
     initial_value: 5
     optimistic: true
     restore_value: true
+  - platform: template
+    id: pid_integral_set
+    name: "PID: задать интегральную составляющую"
+    entity_category: config
+    mode: box
+    min_value: -1
+    max_value: 1
+    step: 0.01
+    initial_value: 0
+    optimistic: true
+    on_value:
+      then:
+        - lambda: |-
+            id(central_heating).set_starting_integral_term(
+                clamp(x, id(pid_min_integral).state, id(pid_max_integral).state));
 
 select:
   - platform: template
@@ -332,6 +373,9 @@ script:
           kp: !lambda "return id(pid_kp).state;"
           ki: !lambda "return id(pid_ki).state;"
           kd: !lambda "return id(pid_kd).state;"
+      - lambda: |-
+          id(central_heating).set_min_integral(id(pid_min_integral).state);
+          id(central_heating).set_max_integral(id(pid_max_integral).state);
       - climate.pid.set_deadband_control_parameters_multipliers:
           id: central_heating
           kp_multiplier: !lambda "return id(pid_kp_multiplier).state;"
